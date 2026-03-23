@@ -1,0 +1,61 @@
+{
+  "pipe": {
+    "coordinates_mm": [
+      [1200.0, 200.0, 0.0],
+      [1200.0, 200.0, 1500.0],
+      [1200.0, 1500.0, 1500.0],
+      [2000.0, 1500.0, 1500.0],
+      [2000.0, 3000.0, 1500.0],
+      [2000.0, 3000.0, 3000.0],
+      [2800.0, 3000.0, 3000.0],
+      [2800.0, 4500.0, 3000.0],
+      [2800.0, 4500.0, 4200.0]
+    ],
+    "inner_diameter_mm": 154.051,
+    "wall_thickness_mm": 18.263,
+    "bend_radius_mm": 228.6,
+    "material": {
+      "name": "SA-376 Type 316 SS",
+      "elastic_modulus_MPa": 175000.0,
+      "shear_modulus_MPa": 67300.0,
+      "poisson_ratio": 0.3,
+      "yield_strength_MPa": 126.2,
+      "ultimate_strength_MPa": 448.2,
+      "CTE_per_C": 1.782e-05,
+      "Sm_MPa": 115.1,
+      "density_kg_per_m3": 7750.0
+    }
+  },
+  "fluid": {
+    "density_kg_per_m3": 832.0
+  },
+  "rpv": {
+    "outer_radius_mm": 1200.0,
+    "wall_thickness_mm": 152.4,
+    "operating_temperature_C": 300.0,
+    "material": {
+      "name": "SA-508 Grade 3 Class 1",
+      "elastic_modulus_MPa": 183000.0,
+      "poisson_ratio": 0.3,
+      "CTE_per_C": 1.278e-05,
+      "Sm_MPa": 184.1
+    }
+  },
+  "cnv": {
+    "inner_radius_mm": 3800.0,
+    "wall_thickness_mm": 44.45,
+    "operating_temperature_C": 148.9,
+    "material": {
+      "name": "SA-516 Grade 70",
+      "elastic_modulus_MPa": 192000.0,
+      "poisson_ratio": 0.3,
+      "CTE_per_C": 1.204e-05,
+      "Sm_MPa": 138.0
+    }
+  },
+  "operating_conditions": {
+    "design_pressure_MPa": 12.755,
+    "fluid_temperature_C": 204.4,
+    "ambient_temperature_C": 21.1
+  }
+}
