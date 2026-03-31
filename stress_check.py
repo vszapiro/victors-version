@@ -4,10 +4,13 @@ import numpy as np
 from .materials import get_stress_indices_straight, get_stress_indices_elbow
 
 
-def evaluate_stresses(elements, node_moments, node_types, section,
+def evaluate_stresses(elements, M_sustained, M_thermal, node_types, section,
                       pipe_material, rpv, cnv, operating_conditions,
                       elbow_h, n_nodes):
     """Evaluate NB-3652 Eq. 9 and Eq. 10 at every node.
+
+    M_sustained: moments from gravity only (sustained load case) -> used in Eq. 9
+    M_thermal:   moments from thermal expansion only             -> used in Eq. 10
 
     Returns:
         results: list of dicts per node with stress values, allowables, and status.
@@ -45,7 +48,8 @@ def evaluate_stresses(elements, node_moments, node_types, section,
         node_elem_types[elem["node_j"]].add(elem["elem_type"])
 
     for k in range(n_nodes):
-        M = node_moments[k]
+        M_s = M_sustained[k]
+        M_t = M_thermal[k]
         ntype = node_types[k]
 
         # Determine Sm
@@ -70,27 +74,30 @@ def evaluate_stresses(elements, node_moments, node_types, section,
         # Pressure term
         pressure_term = P * Do / (2.0 * t)
 
-        # Moment term
-        moment_term = Do * abs(M) / (2.0 * I)
+        # Separate moment terms per load case
+        moment_term_eq9  = Do * abs(M_s) / (2.0 * I)   # sustained (gravity)
+        moment_term_eq10 = Do * abs(M_t) / (2.0 * I)   # thermal expansion
 
-        # Equation 9: Primary stress
-        S_eq9 = B1 * pressure_term + B2 * moment_term
+        # Equation 9: Primary stress (sustained loads only)
+        S_eq9 = B1 * pressure_term + B2 * moment_term_eq9
         allowable_eq9 = 1.5 * Sm
 
-        # Equation 10: Secondary stress
-        S_eq10 = C1 * pressure_term + C2 * moment_term
+        # Equation 10: Secondary stress (thermal expansion only)
+        S_eq10 = C1 * pressure_term + C2 * moment_term_eq10
 
-        # Add C3 thermal discontinuity term at anchor nodes
+        # Add C3 thermal discontinuity term at anchor nodes.
+        # Nozzle is assumed to be at pipe temperature (thermal sleeve), so
+        # vessel bulk temperature is used only for anchor displacement, not here.
         C3_term = 0.0
         if k == 0:
             C3 = 0.6
             E_ab = (E_pipe + E_rpv) / 2.0
-            C3_term = C3 * E_ab * abs(alpha_pipe * T_pipe - alpha_rpv * T_rpv)
+            C3_term = C3 * E_ab * abs(alpha_pipe * T_pipe - alpha_rpv * T_pipe)
             S_eq10 += C3_term
         elif k == n_nodes - 1:
             C3 = 0.6
             E_ab = (E_pipe + E_cnv) / 2.0
-            C3_term = C3 * E_ab * abs(alpha_pipe * T_pipe - alpha_cnv * T_cnv)
+            C3_term = C3 * E_ab * abs(alpha_pipe * T_pipe - alpha_cnv * T_pipe)
             S_eq10 += C3_term
 
         allowable_eq10 = 3.0 * Sm
@@ -118,7 +125,8 @@ def evaluate_stresses(elements, node_moments, node_types, section,
             "pass_eq10": pass_eq10,
             "C3_term": C3_term,
             "status": status,
-            "moment": M,
+            "moment_sustained": M_s,
+            "moment_thermal": M_t,
         })
 
     return results

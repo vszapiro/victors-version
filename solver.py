@@ -60,12 +60,23 @@ def solve_system(K, F_ext, u_rpv, u_cnv, n_nodes):
     return u_all, F_reactions
 
 
-def compute_element_forces(elements, gamma_list, k_local_list, u_all):
+def compute_element_forces(elements, gamma_list, k_local_list, u_all,
+                            thermal=False, pipe_mat=None, section=None, ops=None):
     """Compute internal forces/moments for each element in local coordinates.
+
+    For the thermal load case (thermal=True), subtracts the thermal pre-strain
+    contribution from recovered element forces (ENL subtraction).
 
     Returns:
         elem_forces: list of 12-component local force vectors per element
     """
+    if thermal:
+        E     = pipe_mat["elastic_modulus_MPa"]
+        A     = section["A"]
+        alpha = pipe_mat["CTE_per_C"]
+        dT    = ops["fluid_temperature_C"] - ops["ambient_temperature_C"]
+        F_th  = E * A * alpha * dT
+
     elem_forces = []
 
     for idx, elem in enumerate(elements):
@@ -83,6 +94,14 @@ def compute_element_forces(elements, gamma_list, k_local_list, u_all):
 
         # Local internal forces
         f_local = k_local_list[idx] @ u_elem_local
+
+        # ENL subtraction — only for thermal load case
+        if thermal:
+            f_th_local    = np.zeros(12)
+            f_th_local[0] = -F_th   # axial compression at node i
+            f_th_local[6] = +F_th   # axial tension at node j
+            f_local       = f_local - f_th_local
+
         elem_forces.append(f_local)
 
     return elem_forces

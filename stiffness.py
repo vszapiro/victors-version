@@ -35,8 +35,11 @@ def build_transformation_matrix(R):
     return Gamma
 
 
-def build_local_stiffness(L, E, A, I, J, G, k_f=1.0):
-    """Build the 12x12 local stiffness matrix for an Euler-Bernoulli beam element.
+def build_local_stiffness(L, E, A, I, J, G, k_f=1.0, phi=0.0):
+    """Build the 12x12 local stiffness matrix for a beam element.
+
+    phi=0.0 gives Euler-Bernoulli; phi>0.0 applies Timoshenko shear flexibility.
+    phi = 12*EI_eff / (G*A_s*L^2), where EI_eff = E*I/k_f.
 
     For ELBOW elements, k_f > 1.0 reduces bending and torsional stiffness.
     """
@@ -63,54 +66,55 @@ def build_local_stiffness(L, E, A, I, J, G, k_f=1.0):
     # Bending in local x-y plane: DOFs 1 (v_i), 5 (theta_z_i), 7 (v_j), 11 (theta_z_j)
     L2 = L * L
     L3 = L2 * L
-    c = EI / L3
+    c = EI / ((1.0 + phi) * L3)
 
-    k[1, 1] = 12.0 * c
-    k[1, 5] = 6.0 * L * c
-    k[1, 7] = -12.0 * c
-    k[1, 11] = 6.0 * L * c
+    k[1, 1]  =  12.0 * c
+    k[1, 5]  =   6.0 * L * c
+    k[1, 7]  = -12.0 * c
+    k[1, 11] =   6.0 * L * c
 
-    k[5, 1] = 6.0 * L * c
-    k[5, 5] = 4.0 * L2 * c
-    k[5, 7] = -6.0 * L * c
-    k[5, 11] = 2.0 * L2 * c
+    k[5, 1]  =   6.0 * L * c
+    k[5, 5]  =  (4.0 + phi) * L2 * c
+    k[5, 7]  =  -6.0 * L * c
+    k[5, 11] =  (2.0 - phi) * L2 * c
 
-    k[7, 1] = -12.0 * c
-    k[7, 5] = -6.0 * L * c
-    k[7, 7] = 12.0 * c
-    k[7, 11] = -6.0 * L * c
+    k[7, 1]  = -12.0 * c
+    k[7, 5]  =  -6.0 * L * c
+    k[7, 7]  =  12.0 * c
+    k[7, 11] =  -6.0 * L * c
 
-    k[11, 1] = 6.0 * L * c
-    k[11, 5] = 2.0 * L2 * c
-    k[11, 7] = -6.0 * L * c
-    k[11, 11] = 4.0 * L2 * c
+    k[11, 1]  =   6.0 * L * c
+    k[11, 5]  =  (2.0 - phi) * L2 * c
+    k[11, 7]  =  -6.0 * L * c
+    k[11, 11] =  (4.0 + phi) * L2 * c
 
     # Bending in local x-z plane: DOFs 2 (w_i), 4 (theta_y_i), 8 (w_j), 10 (theta_y_j)
     # Sign convention: for z-bending, the coupling between w and theta_y has opposite sign
-    k[2, 2] = 12.0 * c
-    k[2, 4] = -6.0 * L * c
-    k[2, 8] = -12.0 * c
-    k[2, 10] = -6.0 * L * c
+    k[2, 2]  =  12.0 * c
+    k[2, 4]  =  -6.0 * L * c
+    k[2, 8]  = -12.0 * c
+    k[2, 10] =  -6.0 * L * c
 
-    k[4, 2] = -6.0 * L * c
-    k[4, 4] = 4.0 * L2 * c
-    k[4, 8] = 6.0 * L * c
-    k[4, 10] = 2.0 * L2 * c
+    k[4, 2]  =  -6.0 * L * c
+    k[4, 4]  =  (4.0 + phi) * L2 * c
+    k[4, 8]  =   6.0 * L * c
+    k[4, 10] =  (2.0 - phi) * L2 * c
 
-    k[8, 2] = -12.0 * c
-    k[8, 4] = 6.0 * L * c
-    k[8, 8] = 12.0 * c
-    k[8, 10] = 6.0 * L * c
+    k[8, 2]  = -12.0 * c
+    k[8, 4]  =   6.0 * L * c
+    k[8, 8]  =  12.0 * c
+    k[8, 10] =   6.0 * L * c
 
-    k[10, 2] = -6.0 * L * c
-    k[10, 4] = 2.0 * L2 * c
-    k[10, 8] = 6.0 * L * c
-    k[10, 10] = 4.0 * L2 * c
+    k[10, 2]  =  -6.0 * L * c
+    k[10, 4]  =  (2.0 - phi) * L2 * c
+    k[10, 8]  =   6.0 * L * c
+    k[10, 10] =  (4.0 + phi) * L2 * c
 
     return k
 
 
-def assemble_global_stiffness(elements, n_nodes, section, pipe_material, k_f_map):
+def assemble_global_stiffness(elements, n_nodes, section, pipe_material, k_f_map,
+                               use_timoshenko=False, A_s=None):
     """Assemble the global stiffness matrix.
 
     Args:
@@ -119,6 +123,8 @@ def assemble_global_stiffness(elements, n_nodes, section, pipe_material, k_f_map
         section: dict with A, I, J (cross-section properties)
         pipe_material: dict with elastic_modulus_MPa, shear_modulus_MPa
         k_f_map: dict mapping element index -> flexibility factor (1.0 for straight)
+        use_timoshenko: if True, apply Timoshenko shear flexibility (phi > 0)
+        A_s: effective shear area (mm^2); required if use_timoshenko=True
 
     Returns:
         K_global: (6*n_nodes, 6*n_nodes) global stiffness matrix
@@ -142,9 +148,15 @@ def assemble_global_stiffness(elements, n_nodes, section, pipe_material, k_f_map
         d_hat = elem["d_hat"]
         k_f = k_f_map.get(idx, 1.0)
 
+        # Timoshenko shear parameter Phi = 12*EI_eff / (G*A_s*L^2)
+        phi = 0.0
+        if use_timoshenko and A_s is not None and A_s > 0:
+            EI_eff = E * I / k_f
+            phi = 12.0 * EI_eff / (G * A_s * L * L)
+
         R = build_rotation_matrix(d_hat)
         Gamma = build_transformation_matrix(R)
-        k_local = build_local_stiffness(L, E, A, I, J, G, k_f)
+        k_local = build_local_stiffness(L, E, A, I, J, G, k_f, phi)
 
         gamma_list.append(Gamma)
         k_local_list.append(k_local)

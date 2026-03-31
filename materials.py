@@ -62,6 +62,17 @@ def compute_pipe_section_properties(inner_diameter_mm, wall_thickness_mm):
     }
 
 
+def compute_shear_area(section):
+    """Compute effective shear area for Timoshenko beam theory.
+
+    A_s = A / (1.1 + 0.1*(Di/Do)^2)
+    """
+    Di = section["ID"]
+    Do = section["OD"]
+    A_s = section["A"] / (1.1 + 0.1 * (Di / Do) ** 2)
+    return A_s
+
+
 def compute_elbow_flexibility(wall_thickness_mm, bend_radius_mm, r_m,
                                design_pressure_MPa, elastic_modulus_MPa):
     """Compute elbow flexibility factor per NB-3686.2 with pressure correction."""
