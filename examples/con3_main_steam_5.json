@@ -1,0 +1,53 @@
+{
+  "pipe": {
+    "coordinates_mm": [
+      [1200.0, 6000.0, 0.0],
+      [1450.0, 7500.0, 0.0],
+      [1650.0, 7750.0, 0.0],
+      [1450.0, 8550.0, 0.0],
+      [1700.0, 8550.0, 0.0]
+    ],
+    "inner_diameter_mm": 115.9002,
+    "wall_thickness_mm": 12.7,
+    "bend_radius_mm": 127,
+    "material": {
+      "name": "SA-335-P22",
+      "elastic_modulus_MPa": 187124,
+      "shear_modulus_MPa": 71970.76923,
+      "poisson_ratio": 0.3,
+      "yield_strength_MPa": 206.84,
+      "ultimate_strength_MPa": 413.69,
+      "CTE_per_C": 0.0000136,
+      "Sm_MPa": 123.416,
+      "density_kg_per_m3": 7760
+    }
+  },
+  "fluid": {
+    "density_kg_per_m3": 5.4462
+  },
+  "rpv": {
+    "operating_temperature_C": 360,
+    "material": {
+      "name": "SA-508-GR3-Class",
+      "elastic_modulus_MPa": 177190,
+      "poisson_ratio": 0.3,
+      "CTE_per_C": 0.0000136,
+      "Sm_MPa": 206.84
+    }
+  },
+  "cnv": {
+    "operating_temperature_C": 50,
+    "material": {
+      "name": "SA-508-GR3-Class",
+      "elastic_modulus_MPa": 201062,
+      "poisson_ratio": 0.3,
+      "CTE_per_C": 0.00001178,
+      "Sm_MPa": 206.84
+    }
+  },
+  "operating_conditions": {
+    "design_pressure_MPa": 17.1,
+    "fluid_temperature_C": 360,
+    "ambient_temperature_C": 20
+  }
+}

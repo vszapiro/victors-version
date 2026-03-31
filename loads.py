@@ -1,0 +1,107 @@
+"""Thermal displacement calculation, thermal force vector, and deadweight loads."""
+
+import numpy as np
+
+
+def compute_thermal_displacements(coords, rpv, cnv, operating_conditions):
+    """Compute prescribed thermal displacements at the RPV and CNV anchor nodes.
+
+    Returns:
+        u_rpv: 6-component displacement vector for node 0
+        u_cnv: 6-component displacement vector for last node
+    """
+    T_ambient = operating_conditions["ambient_temperature_C"]
+
+    # RPV anchor (node 0)
+    x0, y0, z0 = coords[0]
+    dT_rpv = rpv["operating_temperature_C"] - T_ambient
+    alpha_rpv = rpv["material"]["CTE_per_C"]
+
+    dx_rpv = alpha_rpv * dT_rpv * x0
+    dy_rpv = alpha_rpv * dT_rpv * y0
+    dz_rpv = alpha_rpv * dT_rpv * z0
+    u_rpv = np.array([dx_rpv, dy_rpv, dz_rpv, 0.0, 0.0, 0.0])
+
+    # CNV anchor (last node)
+    xN, yN, zN = coords[-1]
+    dT_cnv = cnv["operating_temperature_C"] - T_ambient
+    alpha_cnv = cnv["material"]["CTE_per_C"]
+
+    dx_cnv = alpha_cnv * dT_cnv * xN
+    dy_cnv = alpha_cnv * dT_cnv * yN
+    dz_cnv = alpha_cnv * dT_cnv * zN
+    u_cnv = np.array([dx_cnv, dy_cnv, dz_cnv, 0.0, 0.0, 0.0])
+
+    return u_rpv, u_cnv
+
+
+def compute_thermal_forces(elements, gamma_list, pipe_material, section,
+                           operating_conditions):
+    """Compute equivalent nodal forces from pipe self-thermal elongation.
+
+    Returns:
+        F_thermal: global force vector (6*n_nodes,)
+    """
+    n_nodes = max(e["node_j"] for e in elements) + 1
+    n_dof = 6 * n_nodes
+    F = np.zeros(n_dof)
+
+    E = pipe_material["elastic_modulus_MPa"]
+    A = section["A"]
+    alpha = pipe_material["CTE_per_C"]
+    dT = operating_conditions["fluid_temperature_C"] - operating_conditions["ambient_temperature_C"]
+    F_th = E * A * alpha * dT
+
+    for idx, elem in enumerate(elements):
+        # Local thermal force: compression at node i, tension at node j (along local x)
+        f_local = np.zeros(12)
+        f_local[0] = -F_th
+        f_local[6] = F_th
+
+        # Transform to global
+        Gamma = gamma_list[idx]
+        f_global = Gamma.T @ f_local
+
+        # Assemble
+        ni = elem["node_i"]
+        nj = elem["node_j"]
+        dofs_i = slice(6 * ni, 6 * ni + 6)
+        dofs_j = slice(6 * nj, 6 * nj + 6)
+        F[dofs_i] += f_global[:6]
+        F[dofs_j] += f_global[6:]
+
+    return F
+
+
+def compute_gravity_forces(elements, section, pipe_material, fluid, n_nodes):
+    """Compute lumped gravity nodal forces.
+
+    Returns:
+        F_gravity: global force vector (6*n_nodes,)
+    """
+    n_dof = 6 * n_nodes
+    F = np.zeros(n_dof)
+
+    ID_mm = section["ID"]
+    A_metal_m2 = section["A"] / 1e6  # mm^2 -> m^2
+    A_fluid_m2 = (np.pi / 4.0) * (ID_mm / 1000.0) ** 2  # m^2
+
+    rho_pipe = pipe_material["density_kg_per_m3"]
+    rho_fluid = fluid["density_kg_per_m3"]
+
+    w_total = rho_pipe * A_metal_m2 + rho_fluid * A_fluid_m2  # kg/m
+    g = 9.80665  # m/s^2
+    q = w_total * g / 1000.0  # N/mm
+
+    for elem in elements:
+        L = elem["length"]
+        W_half = q * L / 2.0  # N
+
+        ni = elem["node_i"]
+        nj = elem["node_j"]
+
+        # Global Y DOF index: 6*node + 1
+        F[6 * ni + 1] -= W_half
+        F[6 * nj + 1] -= W_half
+
+    return F
