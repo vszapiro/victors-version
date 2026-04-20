@@ -13,7 +13,7 @@ import json
 import os
 import numpy as np
 
-from .geometry import validate_coordinates, compute_elements, classify_elements, get_node_types
+from .geometry import validate_coordinates, compute_elements, expand_bends, get_node_types
 from .materials import (
     compute_pipe_section_properties,
     compute_elbow_flexibility,
@@ -133,22 +133,46 @@ def run_analysis(input_path, write_json=False):
 
     coords = np.array(pipe["coordinates_mm"], dtype=float)
     validate_coordinates(coords)
-    n_nodes = len(coords)
 
-    # Geometry processing
-    elements = compute_elements(coords)
-    elements, elbow_nodes = classify_elements(elements, n_nodes)
-    node_types = get_node_types(elements, n_nodes, elbow_nodes)
-
-    # Section properties
-    section = compute_pipe_section_properties(pipe["inner_diameter_mm"], pipe["wall_thickness_mm"])
-
-    # Elbow flexibility
+    # Expand virtual corner points into explicit arc elements.
+    # Each direction-change node is replaced by trimmed straight runs + a
+    # discretised quarter-circle arc; only the arc elements are marked ELBOW.
     bend_radius = pipe.get("bend_radius_mm")
     k_f_value = None
     elbow_h = None
     k_f_map = {}
 
+    if bend_radius is not None and bend_radius > 0:
+        coords, elbow_elem_indices, tangent_point_indices = expand_bends(coords, bend_radius)
+    else:
+        elbow_elem_indices = set()
+        tangent_point_indices = set()
+
+    n_nodes = len(coords)
+    elements = compute_elements(coords)
+
+    # Mark arc elements as ELBOW; all others remain PIPE
+    for idx in elbow_elem_indices:
+        elements[idx]["elem_type"] = "ELBOW"
+
+    # Collect nodes adjacent to ELBOW elements, then remove tangent points.
+    # Tangent points (T_in / T_out) border arc elements but lie on the straight
+    # run — they use straight-pipe stress indices, not elbow indices.
+    elbow_nodes = set()
+    for elem in elements:
+        if elem["elem_type"] == "ELBOW":
+            elbow_nodes.add(elem["node_i"])
+            elbow_nodes.add(elem["node_j"])
+    elbow_nodes -= tangent_point_indices
+    elbow_nodes.discard(0)
+    elbow_nodes.discard(n_nodes - 1)
+
+    node_types = get_node_types(elements, n_nodes, elbow_nodes)
+
+    # Section properties
+    section = compute_pipe_section_properties(pipe["inner_diameter_mm"], pipe["wall_thickness_mm"])
+
+    # Elbow flexibility — applied to all ELBOW-typed elements
     if bend_radius is not None and bend_radius > 0 and len(elbow_nodes) > 0:
         k_f_value, elbow_h = compute_elbow_flexibility(
             pipe["wall_thickness_mm"], bend_radius, section["r_m"],
@@ -173,7 +197,9 @@ def run_analysis(input_path, write_json=False):
     )
 
     # Compute loads
-    u_rpv, u_cnv = compute_thermal_displacements(coords, rpv, cnv, ops)
+    rpv_fix_y_mm = 200.0  # RPV support ring elevation in global Y (mm)
+    u_rpv, u_cnv = compute_thermal_displacements(coords, rpv, cnv, ops,
+                                                  rpv_fix_y_mm=rpv_fix_y_mm)
     F_thermal = compute_thermal_forces(elements, gamma_list, pipe_mat, section, ops)
     F_gravity = compute_gravity_forces(elements, section, pipe_mat, fluid, n_nodes)
 

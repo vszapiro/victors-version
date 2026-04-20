@@ -3,8 +3,18 @@
 import numpy as np
 
 
-def compute_thermal_displacements(coords, rpv, cnv, operating_conditions):
+def compute_thermal_displacements(coords, rpv, cnv, operating_conditions,
+                                   rpv_fix_y_mm=200.0):
     """Compute prescribed thermal displacements at the RPV and CNV anchor nodes.
+
+    Pipe node coordinates (coords) remain in the global coordinate system.
+    Each vessel expands from its own fixed support point, also in global
+    coordinates. The prescribed displacement at each nozzle is therefore:
+        u = alpha * dT * (nozzle_global - vessel_fixed_point_global)
+
+    Fixed support points (global):
+        RPV: [0.0, rpv_fix_y_mm, 0.0]  — vessel support ring elevation
+        CNV: [0.0, 0.0, 0.0]            — containment fixed at global origin
 
     Returns:
         u_rpv: 6-component displacement vector for node 0
@@ -12,25 +22,25 @@ def compute_thermal_displacements(coords, rpv, cnv, operating_conditions):
     """
     T_ambient = operating_conditions["ambient_temperature_C"]
 
-    # RPV anchor (node 0)
-    x0, y0, z0 = coords[0]
+    # Vessel fixed support points in global coordinates
+    rpv_fixed_point = np.array([0.0, rpv_fix_y_mm, 0.0])
+    cnv_fixed_point = np.array([0.0, 0.0, 0.0])
+
+    # RPV anchor (node 0): displacement relative to RPV fixed support
+    nozzle_rpv = np.array(coords[0], dtype=float)
     dT_rpv = rpv["operating_temperature_C"] - T_ambient
     alpha_rpv = rpv["material"]["CTE_per_C"]
+    rel_rpv = nozzle_rpv - rpv_fixed_point
+    disp_rpv = alpha_rpv * dT_rpv * rel_rpv
+    u_rpv = np.array([disp_rpv[0], disp_rpv[1], disp_rpv[2], 0.0, 0.0, 0.0])
 
-    dx_rpv = alpha_rpv * dT_rpv * x0
-    dy_rpv = alpha_rpv * dT_rpv * y0
-    dz_rpv = alpha_rpv * dT_rpv * z0
-    u_rpv = np.array([dx_rpv, dy_rpv, dz_rpv, 0.0, 0.0, 0.0])
-
-    # CNV anchor (last node)
-    xN, yN, zN = coords[-1]
+    # CNV anchor (last node): displacement relative to CNV fixed support
+    nozzle_cnv = np.array(coords[-1], dtype=float)
     dT_cnv = cnv["operating_temperature_C"] - T_ambient
     alpha_cnv = cnv["material"]["CTE_per_C"]
-
-    dx_cnv = alpha_cnv * dT_cnv * xN
-    dy_cnv = alpha_cnv * dT_cnv * yN
-    dz_cnv = alpha_cnv * dT_cnv * zN
-    u_cnv = np.array([dx_cnv, dy_cnv, dz_cnv, 0.0, 0.0, 0.0])
+    rel_cnv = nozzle_cnv - cnv_fixed_point
+    disp_cnv = alpha_cnv * dT_cnv * rel_cnv
+    u_cnv = np.array([disp_cnv[0], disp_cnv[1], disp_cnv[2], 0.0, 0.0, 0.0])
 
     return u_rpv, u_cnv
 
