@@ -2,46 +2,31 @@
 
 import numpy as np
 
-# ASME Table NB-3681(a)-1 for curved pipe / butt-welding elbows
-# Columns: h, B1, B2, C2
-_ELBOW_TABLE = np.array([
-    [0.20, 0.034, 2.870, 4.295],
-    [0.25, 0.037, 2.630, 3.935],
-    [0.30, 0.039, 2.480, 3.710],
-    [0.35, 0.041, 2.360, 3.530],
-    [0.40, 0.043, 2.270, 3.390],
-    [0.50, 0.045, 2.120, 3.170],
-    [0.60, 0.048, 2.000, 2.990],
-    [0.70, 0.050, 1.910, 2.860],
-    [0.80, 0.052, 1.840, 2.740],
-    [0.90, 0.053, 1.780, 2.660],
-    [1.00, 0.055, 1.730, 2.590],
-])
-
-
 def get_stress_indices_straight():
     """Return stress indices for straight pipe elements."""
     return {"B1": 0.5, "B2": 1.0, "C1": 1.0, "C2": 1.0}
 
 
-def get_stress_indices_elbow(h):
-    """Return stress indices for elbow elements by interpolating the ASME table.
+def get_stress_indices_elbow(h, R, r_m):
+    """Return stress indices for elbow elements per NB-3683.7 formulas.
 
-    For h > 1.0, uses values at h = 1.0 (conservative).
-    For h < 0.20, uses values at h = 0.20 (conservative).
+    h  = pipe-bend characteristic = t*R/r_m^2  (NB-3683.2)
+    R  = bend radius (centerline), mm
+    r_m = mean pipe radius, mm
+
+    Primary indices (NB-3683.7):
+        B1 = -0.1 + 0.4*h,  clamped [0, 0.5]
+        B2 = 1.30 / h^(2/3), clamped min 1.0
+
+    Primary-plus-secondary indices (NB-3683.7):
+        C1 = (2R - r_m) / (2*(R - r_m)),  no clamp
+        C2 = 1.95 / h^(2/3), clamped min 1.5
     """
-    h_vals = _ELBOW_TABLE[:, 0]
-    B1_vals = _ELBOW_TABLE[:, 1]
-    B2_vals = _ELBOW_TABLE[:, 2]
-    C2_vals = _ELBOW_TABLE[:, 3]
-
-    h_clamped = np.clip(h, h_vals[0], h_vals[-1])
-
-    B1 = float(np.interp(h_clamped, h_vals, B1_vals))
-    B2 = float(np.interp(h_clamped, h_vals, B2_vals))
-    C2 = float(np.interp(h_clamped, h_vals, C2_vals))
-
-    return {"B1": B1, "B2": B2, "C1": 1.0, "C2": C2}
+    B1 = max(0.0, min(0.5, -0.1 + 0.4 * h))
+    B2 = max(1.0, 1.30 / h ** (2.0 / 3.0))
+    C1 = (2.0 * R - r_m) / (2.0 * (R - r_m))
+    C2 = max(1.5, 1.95 / h ** (2.0 / 3.0))
+    return {"B1": B1, "B2": B2, "C1": C1, "C2": C2}
 
 
 def compute_pipe_section_properties(inner_diameter_mm, wall_thickness_mm):

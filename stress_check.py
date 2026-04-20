@@ -21,6 +21,8 @@ def evaluate_stresses(elements, M_sustained, M_thermal, node_types, section,
     t = t / 2.0  # half the difference = wall thickness
     # Recalculate: t = wall_thickness = (OD - ID) / 2
     I = section["I"]
+    r_m = section["r_m"]
+    R_elbow = (elbow_h * r_m ** 2 / t) if elbow_h is not None else None
 
     Sm_pipe = pipe_material["Sm_MPa"]
     Sm_rpv = rpv["material"]["Sm_MPa"]
@@ -52,17 +54,17 @@ def evaluate_stresses(elements, M_sustained, M_thermal, node_types, section,
         M_t = M_thermal[k]
         ntype = node_types[k]
 
-        # Determine Sm
+        # Determine Sm — NB-3651.4: at a dissimilar-material junction use the lesser Sm
         if k == 0:
-            Sm = max(Sm_pipe, Sm_rpv)
+            Sm = min(Sm_pipe, Sm_rpv)
         elif k == n_nodes - 1:
-            Sm = max(Sm_pipe, Sm_cnv)
+            Sm = min(Sm_pipe, Sm_cnv)
         else:
             Sm = Sm_pipe
 
         # Determine stress indices based on connected element types
         if "ELBOW" in node_elem_types[k] and elbow_h is not None:
-            indices = get_stress_indices_elbow(elbow_h)
+            indices = get_stress_indices_elbow(elbow_h, R_elbow, r_m)
         else:
             indices = get_stress_indices_straight()
 
@@ -85,19 +87,18 @@ def evaluate_stresses(elements, M_sustained, M_thermal, node_types, section,
         # Equation 10: Secondary stress (thermal expansion only)
         S_eq10 = C1 * pressure_term + C2 * moment_term_eq10
 
-        # Add C3 thermal discontinuity term at anchor nodes.
-        # Nozzle is assumed to be at pipe temperature (thermal sleeve), so
-        # vessel bulk temperature is used only for anchor displacement, not here.
+        # C3 thermal discontinuity term at anchor nodes (NB-3653.1).
+        # T_a = pipe metal temperature (side a), T_b = vessel metal temperature (side b).
         C3_term = 0.0
         if k == 0:
             C3 = 0.6
             E_ab = (E_pipe + E_rpv) / 2.0
-            C3_term = C3 * E_ab * abs(alpha_pipe * T_pipe - alpha_rpv * T_pipe)
+            C3_term = C3 * E_ab * abs(alpha_pipe * T_pipe - alpha_rpv * T_rpv)
             S_eq10 += C3_term
         elif k == n_nodes - 1:
             C3 = 0.6
             E_ab = (E_pipe + E_cnv) / 2.0
-            C3_term = C3 * E_ab * abs(alpha_pipe * T_pipe - alpha_cnv * T_pipe)
+            C3_term = C3 * E_ab * abs(alpha_pipe * T_pipe - alpha_cnv * T_cnv)
             S_eq10 += C3_term
 
         allowable_eq10 = 3.0 * Sm
