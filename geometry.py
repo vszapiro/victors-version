@@ -90,14 +90,16 @@ def expand_bends(raw_coords, bend_radius_mm, n_arc_segments=3):
         expanded: (M, 3) array of expanded node coordinates.
         elbow_elem_indices: set of element indices (0-based) that represent arc
                             segments and should receive elem_type = 'ELBOW'.
-        tangent_point_indices: set of node indices for T_in and T_out of every bend;
-                               these nodes border ELBOW elements but use PIPE indices.
+        t_in_indices: set of node indices for EL-IN (inlet tangent) nodes.
+        t_out_indices: set of node indices for EL-OUT (outlet tangent) nodes.
+        Both tangent sets use straight-pipe stress indices despite bordering ELBOW elements.
     """
     raw_coords = np.asarray(raw_coords, dtype=float)
     R = float(bend_radius_mm)
     expanded = [raw_coords[0].copy()]
     elbow_elem_indices = set()
-    tangent_point_indices = set()
+    t_in_indices = set()
+    t_out_indices = set()
 
     for k in range(1, len(raw_coords) - 1):
         V = raw_coords[k]
@@ -147,15 +149,13 @@ def expand_bends(raw_coords, bend_radius_mm, n_arc_segments=3):
                 "trimming (raw length = {:.1f} mm, need > {:.1f} mm).".format(
                     k, L_out, R))
 
-        # Insert T_in; element from expanded[-1] to T_in is a straight PIPE element.
-        # T_in is a tangent point — PIPE stress indices apply here.
+        # Insert T_in — elbow inlet tangent point, uses straight-pipe stress indices.
         t_in_idx = len(expanded)
         expanded.append(T_in.copy())
-        tangent_point_indices.add(t_in_idx)
+        t_in_indices.add(t_in_idx)
 
         # Insert arc nodes; each arc segment becomes an ELBOW element.
-        # The last arc node (seg == n_arc_segments, θ = π/2) is T_out — also
-        # a tangent point that uses PIPE indices.
+        # The last arc node (seg == n_arc_segments, θ = π/2) is T_out.
         for seg in range(1, n_arc_segments + 1):
             theta = (np.pi / 2.0) * seg / n_arc_segments
             P_arc = O + R * (np.cos(theta) * (-d_out) + np.sin(theta) * d_in)
@@ -163,21 +163,31 @@ def expand_bends(raw_coords, bend_radius_mm, n_arc_segments=3):
             expanded.append(P_arc.copy())
             elbow_elem_indices.add(node_idx - 1)  # element from previous node
 
-        # expanded[-1] is T_out; mark it as a tangent point.
-        tangent_point_indices.add(len(expanded) - 1)
+        # expanded[-1] is T_out — elbow outlet tangent point, uses straight-pipe indices.
+        t_out_indices.add(len(expanded) - 1)
 
     expanded.append(raw_coords[-1].copy())
-    return np.array(expanded, dtype=float), elbow_elem_indices, tangent_point_indices
+    return np.array(expanded, dtype=float), elbow_elem_indices, t_in_indices, t_out_indices
 
 
-def get_node_types(elements, n_nodes, elbow_nodes):
+def get_node_types(elements, n_nodes, elbow_nodes,
+                   t_in_indices=None, t_out_indices=None):
     """Determine the type label for each node (for reporting).
 
-    Returns a list of strings: 'NOZZLE', 'ELBOW', or 'PIPE'.
+    Returns a list of strings: 'NOZZLE', 'PIPE', 'EL-IN', 'EL-ARC', 'EL-OUT'.
+      NOZZLE  — RPV/CNV anchor nodes
+      PIPE    — purely straight-run nodes
+      EL-IN   — elbow inlet tangent point (straight-pipe stress indices)
+      EL-ARC  — arc interior node (elbow stress indices)
+      EL-OUT  — elbow outlet tangent point (straight-pipe stress indices)
     """
     node_types = ["PIPE"] * n_nodes
     node_types[0] = "NOZZLE"
     node_types[-1] = "NOZZLE"
-    for k in elbow_nodes:
-        node_types[k] = "ELBOW"
+    for k in (elbow_nodes or set()):
+        node_types[k] = "EL-ARC"
+    for k in (t_in_indices or set()):
+        node_types[k] = "EL-IN"
+    for k in (t_out_indices or set()):
+        node_types[k] = "EL-OUT"
     return node_types

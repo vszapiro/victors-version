@@ -143,9 +143,12 @@ def run_analysis(input_path, write_json=False):
     k_f_map = {}
 
     if bend_radius is not None and bend_radius > 0:
-        coords, elbow_elem_indices, tangent_point_indices = expand_bends(coords, bend_radius)
+        coords, elbow_elem_indices, t_in_indices, t_out_indices = expand_bends(coords, bend_radius)
+        tangent_point_indices = t_in_indices | t_out_indices
     else:
         elbow_elem_indices = set()
+        t_in_indices = set()
+        t_out_indices = set()
         tangent_point_indices = set()
 
     n_nodes = len(coords)
@@ -156,7 +159,7 @@ def run_analysis(input_path, write_json=False):
         elements[idx]["elem_type"] = "ELBOW"
 
     # Collect nodes adjacent to ELBOW elements, then remove tangent points.
-    # Tangent points (T_in / T_out) border arc elements but lie on the straight
+    # Tangent points (EL-IN / EL-OUT) border arc elements but lie on the straight
     # run — they use straight-pipe stress indices, not elbow indices.
     elbow_nodes = set()
     for elem in elements:
@@ -167,7 +170,7 @@ def run_analysis(input_path, write_json=False):
     elbow_nodes.discard(0)
     elbow_nodes.discard(n_nodes - 1)
 
-    node_types = get_node_types(elements, n_nodes, elbow_nodes)
+    node_types = get_node_types(elements, n_nodes, elbow_nodes, t_in_indices, t_out_indices)
 
     # Section properties
     section = compute_pipe_section_properties(pipe["inner_diameter_mm"], pipe["wall_thickness_mm"])
